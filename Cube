@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Interactive 3D Cube — Mouse & Mobile Touch</title>
+  <style>
+    /* Fullscreen canvas with a small help overlay */
+    html,body {
+      height: 100%;
+      margin: 0;
+      background: linear-gradient(180deg,#0b1220,#071126);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      color: #e6eef8;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none; /* let three/orbit handle touch */
+    }
+    #container {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      display: block;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .ui {
+      position: fixed;
+      left: 12px;
+      top: 12px;
+      background: rgba(10,14,22,0.5);
+      backdrop-filter: blur(6px);
+      padding: 8px 10px;
+      border-radius: 10px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+      font-size: 13px;
+      line-height: 1.2;
+    }
+    .ui b {display:block; margin-bottom:6px; font-size:14px;}
+    .reset-btn {
+      margin-top:8px;
+      display:inline-block;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.05);
+      color: #eaf2ff;
+      padding: 6px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .credit {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      color: rgba(230,238,248,0.6);
+      font-size: 12px;
+      background: rgba(0,0,0,0.12);
+      padding:6px 8px;
+      border-radius:8px;
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body>
+  <div id="container"></div>
+
+  <div class="ui" id="ui">
+    <b>3D Cube</b>
+    Drag to rotate • Pinch to zoom (mobile) • Two-finger drag to pan
+    <div>
+      <button class="reset-btn" id="reset">Reset view</button>
+    </div>
+  </div>
+  <div class="credit">three.js • Touch + Mouse controls</div>
+
+  <!-- module imports (modern browsers) -->
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.152.2/build/three.module.js';
+    import { OrbitControls } from 'https://unpkg.com/three@0.152.2/examples/jsm/controls/OrbitControls.js';
+
+    // --- Scene / Camera / Renderer ---
+    const container = document.getElementById('container');
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(2.5, 2.0, 3.5); // initial camera position
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    // responsive DPR on resize to avoid memory spikes on low-end mobile
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    }
+    window.addEventListener('resize', onWindowResize, { passive: true });
+
+    // --- Lighting ---
+    const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    scene.add(ambient);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+    dir.position.set(5, 8, 2);
+    scene.add(dir);
+
+    // subtle rim light for depth
+    const rim = new THREE.DirectionalLight(0x99c7ff, 0.25);
+    rim.position.set(-6, 2, -3);
+    scene.add(rim);
+
+    // --- Cube (6 separate face colors) ---
+    const size = 1.6;
+    const geometry = new THREE.BoxGeometry(size, size, size);
+
+    // Provide 6 materials (one per face)
+    const materials = [
+      new THREE.MeshStandardMaterial({ color: 0xff3b30 }), // +X
+      new THREE.MeshStandardMaterial({ color: 0x007aff }), // -X
+      new THREE.MeshStandardMaterial({ color: 0x34c759 }), // +Y
+      new THREE.MeshStandardMaterial({ color: 0xffcc00 }), // -Y
+      new THREE.MeshStandardMaterial({ color: 0xaf52de }), // +Z
+      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.15, roughness: 0.4 }), // -Z
+    ];
+
+    const cube = new THREE.Mesh(geometry, materials);
+    cube.castShadow = true;
+    cube.receiveShadow = true;
+    scene.add(cube);
+
+    // optional: small ground plane for visual reference
+    const planeGeo = new THREE.PlaneGeometry(8, 8);
+    const planeMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 1, metalness: 0 });
+    const plane = new THREE.Mesh(planeGeo, planeMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = -1.2;
+    plane.receiveShadow = true;
+    scene.add(plane);
+
+    // --- Controls ---
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;       // smooth movement
+    controls.dampingFactor = 0.08;
+    controls.enablePan = true;
+    controls.panSpeed = 0.8;
+    controls.rotateSpeed = 0.5;
+    controls.zoomSpeed = 1.0;
+    controls.minDistance = 1.6;
+    controls.maxDistance = 10;
+    controls.target.set(0, 0, 0);
+
+    // Limit vertical rotation a bit so you don't go under the cube
+    controls.minPolarAngle = 0.25 * Math.PI; // 45°
+    controls.maxPolarAngle = 0.9 * Math.PI;  // 162°
+
+    // Make touch experience nicer: set pointers to passive where suitable
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      // prevent page scroll while interacting with 3D scene
+      if (e.touches.length === 1 || e.touches.length === 2) e.preventDefault();
+    }, { passive: false });
+
+    // --- Double-tap to reset camera (mobile-friendly) ---
+    let lastTap = 0;
+    renderer.domElement.addEventListener('touchend', (ev) => {
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        resetView();
+      }
+      lastTap = now;
+    });
+
+    // Desktop double-click also resets
+    renderer.domElement.addEventListener('dblclick', resetView);
+
+    function resetView() {
+      // animated reset
+      const from = {
+        px: camera.position.x, py: camera.position.y, pz: camera.position.z,
+        tx: controls.target.x, ty: controls.target.y, tz: controls.target.z
+      };
+      const to = {
+        px: 2.5, py: 2.0, pz: 3.5,
+        tx: 0, ty: 0, tz: 0
+      };
+      const duration = 360; // ms
+      const t0 = performance.now();
+      (function animateReset(now) {
+        const t = Math.min(1, (now - t0) / duration);
+        const ease = (--t)*t*t+1; // easeOut cubic
+        camera.position.x = from.px + (to.px - from.px) * ease;
+        camera.position.y = from.py + (to.py - from.py) * ease;
+        camera.position.z = from.pz + (to.pz - from.pz) * ease;
+        controls.target.x = from.tx + (to.tx - from.tx) * ease;
+        controls.target.y = from.ty + (to.ty - from.ty) * ease;
+        controls.target.z = from.tz + (to.tz - from.tz) * ease;
+        controls.update();
+        if (ease < 1) requestAnimationFrame(animateReset);
+      })(t0);
+    }
+
+    document.getElementById('reset').addEventListener('click', resetView);
+
+    // --- Rendering loop ---
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // subtle slow rotation when idle
+      const t = clock.getElapsedTime();
+      cube.rotation.y = Math.sin(t * 0.5) * 0.05;
+      cube.rotation.x = Math.sin(t * 0.3) * 0.03;
+
+      controls.update(); // required for damping
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // improve initial sizing
+    onWindowResize();
+
+    // Accessibility: allow arrow keys to rotate a little (desktop)
+    window.addEventListener('keydown', (e) => {
+      const step = 0.08;
+      switch (e.key) {
+        case 'ArrowLeft': camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), step); break;
+        case 'ArrowRight': camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), -step); break;
+        case 'ArrowUp': camera.position.applyAxisAngle(new THREE.Vector3(1,0,0), step); break;
+        case 'ArrowDown': camera.position.applyAxisAngle(new THREE.Vector3(1,0,0), -step); break;
+      }
+      camera.lookAt(controls.target);
+    }, false);
+
+    // Clean up if page is unloaded (good practice for mobile)
+    window.addEventListener('pagehide', () => {
+      renderer.dispose();
+      geometry.dispose();
+      planeGeo.dispose();
+      materials.forEach(m => m.dispose());
+    }, { passive: true });
+
+  </script>
+</body>
+</html>
